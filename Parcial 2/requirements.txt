@@ -1,0 +1,22 @@
+# Parcial 2 - Desarrollo de Software VIII
+# Invernadero Inteligente con IoT - Grupo 4
+#
+# Integrantes que aportaron en el desarrollo del examen:
+#   - Jonathan Quinto   8-1007-1971
+#   - Isaac Vega        8-1005-768
+#   - Eliecer Gonzalez  8-1012-1772
+#   - Brayan Rios       4-763-472
+#
+# ----- ESP32 (MicroPython en Wokwi) -----
+# Estas librerias ya vienen incluidas en el firmware de MicroPython,
+# no se instalan con pip:
+#   network        -> conexion WiFi
+#   machine        -> GPIO (Pin, ADC, PWM)
+#   dht            -> sensor DHT22
+#   umqtt.simple   -> cliente MQTT (HiveMQ y Adafruit IO)
+#   urequests      -> peticiones HTTPS a Supabase
+#   json, time     -> estandar
+#
+# ----- prueba-local-bd/ (Python 3 en la PC) -----
+# pip install -r requirements.txt
+requests>=2.31

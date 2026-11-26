@@ -1,0 +1,7 @@
+# Credenciales (no subir)
+wokwi/secretos.py
+prueba-local-bd/.env
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invernadero Inteligente</title>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#0f1712; --card:#18241c; --txt:#e6efe8; --mut:#8fa596; --ok:#3ccf7a; --warn:#f2b63c; --bad:#ef5b5b; --acc:#4cc38a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  h1 { margin:0; font-size:1.3rem; }
+  .pill { padding:4px 10px; border-radius:99px; font-size:.8rem; background:#2a3a2f; }
+  .pill.on { background:var(--ok); color:#06210f; } .pill.off { background:var(--bad); }
+  main { padding:0 16px 32px; display:grid; gap:14px; max-width:1100px; margin:0 auto; }
+  .grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+  .card { background:var(--card); border-radius:12px; padding:14px; }
+  .card h3 { margin:0 0 6px; font-size:.8rem; color:var(--mut); font-weight:500; text-transform:uppercase; letter-spacing:.04em; }
+  .val { font-size:1.8rem; font-weight:700; }
+  .act { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #26362b; }
+  .act:last-child { border:0; }
+  button { background:#2a3a2f; color:var(--txt); border:0; border-radius:8px; padding:8px 12px; cursor:pointer; font-size:.9rem; }
+  button.on { background:var(--acc); color:#06210f; font-weight:600; }
+  input[type=range] { width:100%; }
+  label { font-size:.85rem; color:var(--mut); display:block; margin-top:8px; }
+  .row { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:800px){ .row { grid-template-columns:2fr 1fr; } }
+  canvas { max-height:280px; }
+  #log { font-family:monospace; font-size:.75rem; color:var(--mut); max-height:120px; overflow:auto; white-space:pre-wrap; }
+  .alerta { padding:8px 10px; border-radius:8px; margin-top:6px; font-size:.9rem; border-left:4px solid; }
+  .alerta.bad { background:#3a1c1c; border-color:var(--bad); }
+  .alerta.warn { background:#3a301a; border-color:var(--warn); }
+  .alerta.ok { background:#1c3a26; border-color:var(--ok); }
+  .cfg input { width:100%; padding:6px; background:#0f1712; color:var(--txt); border:1px solid #2a3a2f; border-radius:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌱 Invernadero Inteligente</h1>
+  <div><span id="mqttPill" class="pill off">MQTT desconectado</span> <span id="modoPill" class="pill">modo: —</span></div>
+</header>
+<main>
+  <section class="grid">
+    <div class="card"><h3>Temperatura</h3><div class="val" id="vTemp">—</div></div>
+    <div class="card"><h3>Humedad aire</h3><div class="val" id="vHum">—</div></div>
+    <div class="card"><h3>Humedad suelo</h3><div class="val" id="vSuelo">—</div></div>
+    <div class="card"><h3>Luz</h3><div class="val" id="vLuz">—</div></div>
+  </section>
+
+  <section class="card">
+    <h3>Alertas</h3>
+    <div id="alertas"><div class="alerta ok">Esperando datos…</div></div>
+  </section>
+
+  <section class="row">
+    <div class="card"><h3>Tiempo real</h3><canvas id="chart"></canvas></div>
+    <div class="card">
+      <h3>Control remoto</h3>
+      <div class="act"><span>Modo</span>
+        <span><button id="bAuto">Auto</button> <button id="bManual">Manual</button></span></div>
+      <div class="act"><span>💧 Bomba</span><button data-act="bomba">—</button></div>
+      <div class="act"><span>🌀 Ventilador</span><button data-act="ventilador">—</button></div>
+      <div class="act"><span>💡 Lámpara</span><button data-act="lampara">—</button></div>
+      <div class="act"><span>🔔 Alarma</span><button data-act="alarma">—</button></div>
+      <label>🪟 Ventana: <b id="vVent">0</b>°</label>
+      <input type="range" id="rVent" min="0" max="90" step="5" value="0">
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>Umbrales (modo automático)</h3>
+    <div class="grid">
+      <div><label>Temp. máx ventilación: <b id="lTmax">30</b> °C</label><input type="range" id="uTmax" min="15" max="45" value="30"></div>
+      <div><label>Temp. alarma: <b id="lTal">38</b> °C</label><input type="range" id="uTal" min="20" max="60" value="38"></div>
+      <div><label>Suelo mínimo: <b id="lSuelo">35</b> %</label><input type="range" id="uSuelo" min="0" max="100" value="35"></div>
+      <div><label>Luz mínima: <b id="lLuz">30</b> %</label><input type="range" id="uLuz" min="0" max="100" value="30"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>Histórico almacenado (Supabase)</h3>
+    <canvas id="hist"></canvas>
+    <p id="histMsg" style="color:var(--mut);font-size:.85rem"></p>
+  </section>
+
+  <details class="card cfg">
+    <summary>Configuración</summary>
+    <label>ID del dispositivo</label><input id="cDev">
+    <label>Supabase URL</label><input id="cUrl" placeholder="https://xxxx.supabase.co">
+    <label>Supabase anon key</label><input id="cKey">
+    <p><button id="bGuardar">Guardar y reconectar</button></p>
+    <div id="log"></div>
+  </details>
+</main>
+
+<script>
+const LS = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const cfg = {
+  dev: LS("dev") || "grupo4-ds8-invernadero",
+  url: LS("sbUrl"), key: LS("sbKey"),
+};
+const $ = id => document.getElementById(id);
+$("cDev").value = cfg.dev; $("cUrl").value = cfg.url; $("cKey").value = cfg.key;
+const log = t => { $("log").textContent = new Date().toLocaleTimeString() + "  " + t + "\n" + $("log").textContent; };
+
+// ---------- Gráfica en tiempo real ----------
+const mk = (label, color, axis="y") => ({ label, data: [], borderColor: color, tension: .3, pointRadius: 0, yAxisID: axis });
+const opts = () => ({ animation:false, plugins:{ legend:{ labels:{ color:"#e6efe8" } } },
+    scales:{ x:{ ticks:{ color:"#8fa596", maxTicksLimit:6 } }, y:{ ticks:{ color:"#8fa596" }, suggestedMin:0, suggestedMax:100 } } });
+const chart = new Chart($("chart"), {
+  type: "line",
+  data: { labels: [], datasets: [mk("Temp °C","#ef5b5b"), mk("Hum aire %","#5bb6ef"), mk("Suelo %","#3ccf7a"), mk("Luz %","#f2b63c")] },
+  options: opts()
+});
+function pushChart(d) {
+  chart.data.labels.push(new Date().toLocaleTimeString());
+  [d.temperatura, d.humedad, d.suelo, d.luz].forEach((v,i) => chart.data.datasets[i].data.push(v));
+  if (chart.data.labels.length > 40) { chart.data.labels.shift(); chart.data.datasets.forEach(s => s.data.shift()); }
+  chart.update();
+}
+
+// ---------- MQTT (bidireccional) ----------
+let client, base;
+function conectar() {
+  if (client) client.end(true);
+  base = `utp/ds8/${cfg.dev}/`;
+  client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt", { clientId: "dash-" + Math.random().toString(16).slice(2, 10) });
+  client.on("connect", () => {
+    $("mqttPill").textContent = "MQTT conectado"; $("mqttPill").className = "pill on";
+    client.subscribe(base + "datos"); client.subscribe(base + "estado");
+    log("Conectado. Suscrito a " + base + "#");
+  });
+  client.on("close", () => { $("mqttPill").textContent = "MQTT desconectado"; $("mqttPill").className = "pill off"; });
+  client.on("message", (topic, payload) => {
+    let m; try { m = JSON.parse(payload.toString()); } catch { return; }
+    if (topic.endsWith("/datos")) { pintarDatos(m); pintarEstado(m); pushChart(m); pintarAlertas(m); }
+    if (topic.endsWith("/estado")) { pintarEstado(m.estado); pintarUmbrales(m.umbrales); }
+  });
+}
+function enviar(cmd) {
+  if (!client || !client.connected) return log("Sin conexión MQTT");
+  client.publish(base + "cmd", JSON.stringify(cmd));
+  log("CMD -> " + JSON.stringify(cmd));
+}
+
+// ---------- UI ----------
+const fmt = (v, u) => v === null || v === undefined ? "—" : `${v}${u}`;
+function pintarDatos(d) {
+  $("vTemp").textContent = fmt(d.temperatura, " °C");
+  $("vHum").textContent = fmt(d.humedad, " %");
+  $("vSuelo").textContent = fmt(d.suelo, " %");
+  $("vLuz").textContent = fmt(d.luz, " %");
+  $("vTemp").style.color = d.alarma ? "var(--bad)" : "";
+}
+let est = {};
+function pintarEstado(e) {
+  if (!e) return; est = e;
+  $("modoPill").textContent = "modo: " + e.modo;
+  $("bAuto").className = e.modo === "auto" ? "on" : "";
+  $("bManual").className = e.modo === "manual" ? "on" : "";
+  document.querySelectorAll("[data-act]").forEach(b => {
+    const on = !!e[b.dataset.act]; b.textContent = on ? "ENCENDIDO" : "APAGADO"; b.className = on ? "on" : "";
+  });
+  if (document.activeElement !== $("rVent")) { $("rVent").value = e.ventana; $("vVent").textContent = e.ventana; }
+}
+const U = [["uTmax","lTmax","temp_max"],["uTal","lTal","temp_alarma"],["uSuelo","lSuelo","suelo_min"],["uLuz","lLuz","luz_min"]];
+// ---------- Alertas (aporte propio) ----------
+const umb = { temp_max: 30, temp_alarma: 38, suelo_min: 35, luz_min: 30 };
+function pintarAlertas(d) {
+  const a = [];
+  if (d.temperatura == null) a.push(["bad", "⚠️ Error leyendo el sensor DHT22"]);
+  else if (d.temperatura > umb.temp_alarma) a.push(["bad", `🔥 Temperatura crítica: ${d.temperatura} °C (límite ${umb.temp_alarma} °C)`]);
+  else if (d.temperatura > umb.temp_max) a.push(["warn", `🌡️ Temperatura alta: ${d.temperatura} °C, ventilando`]);
+  if (d.suelo < umb.suelo_min) a.push(["bad", `💧 Suelo seco: ${d.suelo} % (mínimo ${umb.suelo_min} %)`]);
+  if (d.luz < umb.luz_min) a.push(["warn", `🌥️ Poca luz: ${d.luz} % (mínimo ${umb.luz_min} %)`]);
+  if (!a.length) a.push(["ok", "✅ Todo en rango normal"]);
+  $("alertas").innerHTML = "";
+  a.forEach(([c, t]) => { const div = document.createElement("div"); div.className = "alerta " + c; div.textContent = t; $("alertas").appendChild(div); });
+}
+
+function pintarUmbrales(u) {
+  if (!u) return;
+  Object.assign(umb, u);
+  U.forEach(([i,l,k]) => { if (document.activeElement !== $(i)) { $(i).value = u[k]; $(l).textContent = u[k]; } });
+}
+$("bAuto").onclick = () => enviar({ modo: "auto" });
+$("bManual").onclick = () => enviar({ modo: "manual" });
+document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => enviar({ [b.dataset.act]: !est[b.dataset.act] }));
+$("rVent").oninput = e => $("vVent").textContent = e.target.value;
+$("rVent").onchange = e => enviar({ ventana: +e.target.value });
+U.forEach(([i,l,k]) => {
+  $(i).oninput = e => $(l).textContent = e.target.value;
+  $(i).onchange = e => { umb[k] = +e.target.value; enviar({ umbrales: { [k]: +e.target.value } }); };
+});
+$("bGuardar").onclick = () => {
+  cfg.dev = $("cDev").value.trim() || cfg.dev; cfg.url = $("cUrl").value.trim(); cfg.key = $("cKey").value.trim();
+  try { localStorage.setItem("dev", cfg.dev); localStorage.setItem("sbUrl", cfg.url); localStorage.setItem("sbKey", cfg.key); } catch {}
+  conectar(); cargarHistorico();
+};
+
+// ---------- Histórico desde Supabase ----------
+let histChart;
+async function cargarHistorico() {
+  if (!cfg.url || !cfg.key) { $("histMsg").textContent = "Configura Supabase (abajo) para ver el histórico."; return; }
+  try {
+    const r = await fetch(`${cfg.url}/rest/v1/lecturas?dispositivo=eq.${encodeURIComponent(cfg.dev)}&order=creado_en.desc&limit=200`,
+      { headers: { apikey: cfg.key, Authorization: "Bearer " + cfg.key } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const filas = (await r.json()).reverse();
+    const lab = filas.map(f => new Date(f.creado_en).toLocaleString());
+    const ds = [["temperatura","Temp °C","#ef5b5b"],["humedad","Hum aire %","#5bb6ef"],["suelo","Suelo %","#3ccf7a"],["luz","Luz %","#f2b63c"]]
+      .map(([k,l,c]) => ({ ...mk(l,c), data: filas.map(f => f[k]) }));
+    if (histChart) histChart.destroy();
+    histChart = new Chart($("hist"), { type:"line", data:{ labels:lab, datasets:ds }, options: opts() });
+    const temps = filas.map(f => f.temperatura).filter(v => v != null);
+    const prom = temps.length ? (temps.reduce((a,b)=>a+b,0)/temps.length).toFixed(1) : "—";
+    const riegos = filas.filter(f => f.bomba).length;
+    $("histMsg").textContent = `${filas.length} registros · temp. promedio ${prom} °C · ${riegos} lecturas con riego activo`;
+  } catch (e) { $("histMsg").textContent = "Error leyendo Supabase: " + e.message; }
+}
+
+conectar(); cargarHistorico(); setInterval(cargarHistorico, 30000);
+</script>
+</body>
+</html>
