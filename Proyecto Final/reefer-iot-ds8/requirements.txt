@@ -1,0 +1,26 @@
+# =============================================================================
+#  Proyecto Final - Desarrollo de Software VIII (UTP)
+#  Sistema IoT Ciberfisico "Reefer Monitor" - Escenario 3:
+#  Monitoreo Portuario y Contenedores Refrigerados (Reefer Maritime Logistics)
+#
+#  Grupo 4 - Integrantes que aportaron al desarrollo:
+#    - Jonathan Quinto   -> Firmware MicroPython (eventos, control, almacenamiento)
+#    - Isaac Vega        -> Gateway MQTT y base de datos SQLite
+#    - Eliecer Gonzalez  -> Plataforma en la nube y dashboard
+#    - Brayan Rios       -> Circuito en Wokwi, pruebas y documentacion
+#  (Ajustar los roles segun lo que hizo cada uno)
+# =============================================================================
+
+# --- Gateway (PC, Python 3.10+) ---
+paho-mqtt>=2.0,<3.0      # cliente MQTT (broker HiveMQ y Adafruit IO)
+requests>=2.31           # API REST de ThingSpeak
+python-dotenv>=1.0       # lectura del archivo .env
+
+# --- Pruebas ---
+pytest>=8.0
+
+# --- Firmware (Raspberry Pi Pico W / MicroPython >= 1.22) ---
+# No se instala con pip. Usa modulos incluidos en MicroPython:
+#   machine (Pin, ADC, PWM, I2C, Timer), network, dht, ntptime, umqtt.simple,
+#   micropython, ujson, ubinascii
+# Respaldo incluido en firmware/: umqtt_simple.py, lcd_i2c.py

@@ -1,0 +1,46 @@
+digraph flujo {
+  graph [rankdir=TB, fontname="Helvetica", bgcolor="white", nodesep=0.3, ranksep=0.35,
+         label="Flujo de datos y de control (ciclo de vida de una lectura y de un comando)", labelloc=t, fontsize=15];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, fillcolor="#eef4fb", color="#2f5b8a"];
+  edge [fontname="Helvetica", fontsize=9];
+
+  subgraph cluster_a {
+    label="A. Telemetría (sensor -> nube)"; style=rounded; color="#2e7d32";
+    a1 [label="Timer HW cada 100 ms\n-> evento tick.sample (2 s)"];
+    a2 [label="Leer DHT22, ADC (CO2, luz)\ny estado de puerta/PIR"];
+    a3 [label="controller.evaluate()\nreglas R1..R10"];
+    a4 [label="Aplicar actuadores\n(relé, servo)"];
+    a5 [label="Sellar mensaje: seq + ts (NTP, ms) + iso"];
+    a6 [label="¿MQTT conectado?", shape=diamond, fillcolor="#fffde7"];
+    a7 [label="publish .../telemetry"];
+    a8 [label="outbox.jsonl (flash)\nreenvío en orden al reconectar", fillcolor="#f3e5f5"];
+    a9 [label="bridge: INSERT OR IGNORE\n(UNIQUE device_id+seq)"];
+    a10[label="Nube: feeds/canal\n(throttling 20 s)"];
+    a1 -> a2 -> a3 -> a4 -> a5 -> a6;
+    a6 -> a7 [label="sí"];
+    a6 -> a8 [label="no"];
+    a8 -> a7 [label="tick.net (10 s)", style=dashed];
+    a7 -> a9 -> a10;
+  }
+
+  subgraph cluster_b {
+    label="B. Evento por interrupción (puerta / PIR)"; style=rounded; color="#c62828";
+    b1 [label="Flanco en GP14/GP16\n-> ISR + antirrebote"];
+    b2 [label="micropython.schedule()\n-> EventBus"];
+    b3 [label="Re-evaluar de inmediato\n(sin esperar 2 s)"];
+    b4 [label="ALARM_ON CRIT\nLED rojo + buzzer + LCD"];
+    b5 [label="publish .../event\n-> tabla eventos"];
+    b1 -> b2 -> b3 -> b4 -> b5;
+  }
+
+  subgraph cluster_c {
+    label="C. Comando remoto (nube -> actuador)"; style=rounded; color="#e65100";
+    c1 [label="Dashboard: botón 'comp on'\no slider compuerta"];
+    c2 [label="bridge: id de correlación\nINSERT comandos (ENVIADO)"];
+    c3 [label="publish .../cmd (JSON)"];
+    c4 [label="Pico: check_msg() -> EventBus\nprotocol.parse() -> ejecutar"];
+    c5 [label="publish .../cmd/ack\n{id, ok, msg}"];
+    c6 [label="bridge: UPDATE comandos\nEJECUTADO/RECHAZADO + latencia"];
+    c1 -> c2 -> c3 -> c4 -> c5 -> c6;
+  }
+}

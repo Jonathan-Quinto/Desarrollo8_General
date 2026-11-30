@@ -1,0 +1,55 @@
+digraph arquitectura {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=12, nodesep=0.35, ranksep=0.7, bgcolor="white",
+         label="Reefer Monitor - Arquitectura IoT en capas (Grupo 4 - DS8 UTP)", labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, fillcolor="#eef4fb", color="#2f5b8a"];
+  edge  [fontname="Helvetica", fontsize=9, color="#555555"];
+
+  subgraph cluster_fisica {
+    label="1. Capa física (Wokwi)"; style="rounded,dashed"; color="#7a8ca3"; fontsize=12;
+    sens [label="Sensores\n• DHT22 temp/humedad (GP15)\n• PIR movimiento (GP16, IRQ)\n• Interruptor puerta (GP14, IRQ)\n• Potenciómetro CO2 (ADC GP26)\n• LDR luz (ADC GP27)\n• Botón ACK (GP13, IRQ)", fillcolor="#e8f5e9", color="#2e7d32"];
+    act  [label="Actuadores\n• Relé compresor (GP19)\n• Servo compuerta (GP18, PWM)\n• Buzzer (GP20, PWM)\n• LED RGB (GP10-12, PWM)\n• LCD 16x2 I2C (GP4/GP5)", fillcolor="#fff3e0", color="#e65100"];
+  }
+
+  subgraph cluster_borde {
+    label="2. Dispositivo de borde: Raspberry Pi Pico W (MicroPython)"; style="rounded"; color="#2f5b8a"; fontsize=12;
+    isr  [label="IRQ GPIO + Timer HW\n(scheduler.py)"];
+    bus  [label="EventBus\n(event_bus.py)", fillcolor="#dbe8f7"];
+    ctrl [label="Controlador reactivo\n(controller.py)\ntermostato, ventilación,\nexcursiones, seguridad"];
+    flash[label="Flash local resiliente\n(storage.py)\ndatalog / outbox / state", shape=cylinder, fillcolor="#f3e5f5", color="#6a1b9a"];
+    netm [label="WiFi + cliente MQTT\n(net.py) LWT, backoff\nNTP (timeutil.py)"];
+  }
+
+  broker [label="Broker MQTT\nHiveMQ público\nbroker.hivemq.com:1883", shape=hexagon, fillcolor="#fffde7", color="#f9a825"];
+
+  subgraph cluster_gw {
+    label="3. Gateway / Fog (PC con Python 3)"; style="rounded"; color="#2f5b8a"; fontsize=12;
+    bridge [label="bridge.py\n(paho-mqtt)"];
+    db     [label="SQLite\nreefer.db\nlecturas · eventos · comandos", shape=cylinder, fillcolor="#f3e5f5", color="#6a1b9a"];
+    hist   [label="historico.py\nenviar_comando.py"];
+  }
+
+  subgraph cluster_cloud {
+    label="4. Nube"; style="rounded"; color="#2f5b8a"; fontsize=12;
+    aio [label="Adafruit IO\nfeeds + dashboard\n(MQTT/TLS 8883)", fillcolor="#e3f2fd"];
+    ts  [label="ThingSpeak (alternativa)\ncanal 8 campos + TalkBack\n(REST HTTPS)", fillcolor="#e3f2fd", style="rounded,filled,dashed"];
+  }
+  user [label="Operador del puerto\n(navegador / celular)", shape=oval, fillcolor="#fce4ec", color="#ad1457"];
+
+  sens -> isr [label="señales"];
+  isr -> bus [label="schedule()"];
+  bus -> ctrl;
+  ctrl -> act [label="PWM / GPIO"];
+  ctrl -> flash [style=dashed];
+  ctrl -> netm [label="telemetría\neventos"];
+  netm -> broker [label="publish\n.../telemetry\n.../event"];
+  broker -> netm [label=".../cmd", color="#c62828", fontcolor="#c62828"];
+  broker -> bridge [label="subscribe\n<prefijo>/+/#"];
+  bridge -> broker [label="comando JSON", color="#c62828", fontcolor="#c62828"];
+  bridge -> db [label="INSERT OR IGNORE"];
+  hist -> db [label="consultas", style=dashed];
+  bridge -> aio [label="valores c/20 s"];
+  aio -> bridge [label="botón / slider", color="#c62828", fontcolor="#c62828"];
+  bridge -> ts [style=dashed];
+  ts -> bridge [style=dashed, color="#c62828", label="TalkBack"];
+  user -> aio [dir=both, label="dashboard"];
+}
