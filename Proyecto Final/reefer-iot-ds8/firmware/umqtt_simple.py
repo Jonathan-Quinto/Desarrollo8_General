@@ -88,7 +88,8 @@ class MQTTClient:
             msg[6] |= 0x4 | (self.lw_qos & 0x1) << 3 | (self.lw_qos & 0x2) << 3
             msg[6] |= self.lw_retain << 5
         i = self._write_len(premsg, 1, sz)
-        self.sock.write(premsg[:i])
+        # premsg[i] es 0x00: el byte alto de la longitud de "MQTT" (msg empieza en 0x04)
+        self.sock.write(premsg[:i + 1])
         self.sock.write(msg)
         self._send_str(cid)
         if self.lw_topic:
