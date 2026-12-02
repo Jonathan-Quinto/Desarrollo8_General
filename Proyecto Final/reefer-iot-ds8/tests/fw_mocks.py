@@ -198,6 +198,10 @@ class FakeMQTT:
         m = msg.decode() if isinstance(msg, bytes) else msg
         FakeMQTT.published.append((t, m))
 
+    def ping(self):
+        if not FakeMQTT.online:
+            raise OSError("ECONNRESET")
+
     def check_msg(self):
         if not FakeMQTT.online:
             raise OSError("ECONNRESET")

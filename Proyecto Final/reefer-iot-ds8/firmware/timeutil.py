@@ -31,10 +31,14 @@ def _ticks_diff(a, b):
 
 
 class Clock:
-    def __init__(self, utc_offset_h=0):
+    def __init__(self, utc_offset_h=0, max_fails=3, pause_s=300):
         self.utc_offset_s = int(utc_offset_h * 3600)
         self.synced = False
         self.last_sync_mono = None
+        self.max_fails = max_fails          # tope de intentos NTP seguidos
+        self.pause_s = pause_s              # pausa tras llegar al tope
+        self.fails = 0
+        self._retry_at = 0
         self._base_epoch_ms = (int(time.time()) + EPOCH_OFFSET) * 1000
         self._base_ticks = _ticks_ms()
         self._mono_ms = 0
@@ -44,6 +48,8 @@ class Clock:
         """Sincroniza con NTP. Devuelve True/False (nunca lanza)."""
         if ntptime is None:
             return False
+        if self.fails >= self.max_fails and self.mono_s() < self._retry_at:
+            return False                            # en pausa: no bloquea el lazo
         try:
             ntptime.host = host
             ntptime.settime()                       # RTC <- UTC
@@ -51,9 +57,14 @@ class Clock:
             self._base_epoch_ms = (int(time.time()) + EPOCH_OFFSET) * 1000
             self.synced = True
             self.last_sync_mono = self.mono_s()
+            self.fails = 0
             return True
         except Exception as e:
-            print("[clock] NTP fallo:", e)
+            self.fails += 1
+            print("[clock] NTP fallo (%d/%d):" % (self.fails, self.max_fails), e)
+            if self.fails >= self.max_fails:
+                self._retry_at = self.mono_s() + self.pause_s
+                print("[clock] NTP en pausa %d s; se usa hora local (synced=0)" % self.pause_s)
             return False
 
     def epoch_ms(self):

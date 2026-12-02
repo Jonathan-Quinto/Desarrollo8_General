@@ -35,6 +35,8 @@ class Net:
         self._backoff_s = 2
         self._next_try = 0
         self.reconnects = 0
+        self._ping_ms = cfg.MQTT_KEEPALIVE * 500   # PINGREQ a la mitad del keepalive
+        self._last_ping = 0
 
     # ---------------------------------------------------------------- WiFi --
     def wifi_connect(self, timeout_s=None):
@@ -79,6 +81,7 @@ class Net:
             c.subscribe(cfg.TOPIC_CMD)
             self.client = c
             self.mqtt_ok = True
+            self._last_ping = time.ticks_ms()
             self._backoff_s = 2
             self.reconnects += 1
             c.publish(cfg.TOPIC_STATUS, self._status_payload(True), retain=True)
@@ -132,10 +135,14 @@ class Net:
             raise OSError("publish fallo")
 
     def poll(self):
-        """Revisa (sin bloquear) si llegaron comandos."""
+        """Revisa (sin bloquear) si llegaron comandos y mantiene vivo el keepalive."""
         if not self.mqtt_ok:
             return
         try:
+            now = time.ticks_ms()
+            if self._ping_ms and time.ticks_diff(now, self._last_ping) >= self._ping_ms:
+                self.client.ping()                  # PINGREQ: el broker no nos corta
+                self._last_ping = now
             self.client.check_msg()
         except Exception as e:
             print("[mqtt] conexion perdida:", e)
