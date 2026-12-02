@@ -8,7 +8,6 @@
 #    - Isaac Vega        -> Gateway MQTT y base de datos SQLite
 #    - Eliecer Gonzalez  -> Plataforma en la nube y dashboard
 #    - Brayan Rios       -> Circuito en Wokwi, pruebas y documentacion
-#  (Ajustar los roles segun lo que hizo cada uno)
 # =============================================================================
 
 # --- Gateway (PC, Python 3.10+) ---
