@@ -64,6 +64,41 @@ python gateway/bridge.py
 ```
 Pulsa el toggle del compresor en el dashboard. En la consola deben aparecer `COMANDO … desde adafruit: comp on` y luego `ACK comp ['on'] -> EJECUTADO`. En Wokwi se enciende el LED azul del relé.
 
+### 6. Replicarlo en tu propia cuenta (paso a paso)
+Probado el 02/12/2026 con la cuenta de Jonathan. Cada compañero puede repetirlo en la suya:
+
+1. **Revisa el cupo del plan gratis** (10 feeds, 5 dashboards). Este proyecto usa **9 feeds** y **1 dashboard**. Si tienes feeds viejos (p. ej. del Parcial 2), bórralos o el feed 10/11 fallará:
+   ```bash
+   curl -H "X-AIO-Key: TU_KEY" https://io.adafruit.com/api/v2/TU_USUARIO/feeds      # lista feeds
+   curl -H "X-AIO-Key: TU_KEY" https://io.adafruit.com/api/v2/TU_USUARIO/dashboards # lista dashboards
+   ```
+2. **`.env`**: copia `.env.example` a `.env` y pon `CLOUD_PROVIDER=adafruit`, `AIO_USERNAME`, `AIO_KEY` y `AIO_FEED_PREFIX=reefer`. No subas el `.env` (ya está en `.gitignore`).
+3. **Feeds**: crea los 9 de la tabla del punto 2. Por la API, uno por uno:
+   ```bash
+   curl -X POST -H "X-AIO-Key: TU_KEY" -H "Content-Type: application/json" \
+        -d '{"feed":{"name":"reefer-comando"}}' https://io.adafruit.com/api/v2/TU_USUARIO/feeds
+   ```
+   (repite con `reefer-compuerta-ctl`, `reefer-temperatura`, `reefer-humedad`, `reefer-co2`, `reefer-luz`, `reefer-compresor`, `reefer-compuerta`, `reefer-alarma`). Si te saltas los de datos, el bridge los crea solo al publicar.
+4. **Dashboard**: créalo desde la web con los bloques de la tabla del punto 3. Lo importante es el **valor** que manda cada control, porque es lo que entiende `firmware/protocol.py`:
+   | Control | Feed | Valor exacto |
+   |---|---|---|
+   | Toggle compresor | `reefer-comando` | ON = `comp on`, OFF = `comp off` |
+   | Slider compuerta | `reefer-compuerta-ctl` | número 0..90 (el gateway lo convierte en `vent <n>`) |
+   | Botón ACK | `reefer-comando` | `ack` |
+   | Botón volver a AUTO | `reefer-comando` | `mode auto` |
+   | Stream "Eventos" | `reefer-alarma` + `reefer-comando` | solo lectura |
+5. **Levanta el sistema**: `python gateway/bridge.py` y, si no tienes Wokwi abierto, `python tools/simulador_dispositivo.py --dev REEFER-PA-001` (los comandos de la nube van al `DEVICE_ID` del `.env`; con el `-SIM` por defecto no los recibiría). El log debe decir `conectado a Adafruit IO como <usuario>` y cada 20 s `-> Adafruit IO: ...`.
+6. **Prueba los controles** (desde el dashboard o por la API):
+   ```bash
+   curl -X POST -H "X-AIO-Key: TU_KEY" -H "Content-Type: application/json" \
+        -d '{"value":"comp off"}' https://io.adafruit.com/api/v2/TU_USUARIO/feeds/reefer-comando/data
+   ```
+   Cada comando debe salir en el log como `ACK ... -> EJECUTADO` y en SQLite:
+   ```bash
+   python -c "import sqlite3;[print(r) for r in sqlite3.connect('data/reefer.db').execute('select texto_original,estado,respuesta from comandos order by id desc limit 5')]"
+   ```
+7. **Al terminar manda `mode auto`**: cualquier `comp`/`vent` desde la nube deja el equipo en MANUAL.
+
 ---
 
 ## B. ThingSpeak (alternativa)
